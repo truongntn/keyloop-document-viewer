@@ -1,0 +1,110 @@
+openapi: 3.0.3
+info:
+  title: Keyloop Unified Document Viewer API
+  version: 1.0.0
+  description: |
+    Backend for Scenario D. Aggregates vehicle documents from mocked Sales and
+    Service dealership systems into a single VIN-centric response.
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      summary: Liveness and database connectivity check
+      responses:
+        '200':
+          description: Service is healthy
+        '503':
+          description: Database is unavailable
+  /api/v1/vehicles/{vin}/documents:
+    get:
+      summary: Aggregate vehicle documents from Sales and Service systems
+      parameters:
+        - in: path
+          name: vin
+          required: true
+          description: ISO 3779 VIN (17 characters, excluding I/O/Q)
+          schema:
+            type: string
+            example: WVWZZZ1JZXW000001
+      responses:
+        '200':
+          description: Unified document result (may include partial source failures)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AggregatedDocuments'
+              examples:
+                success:
+                  value:
+                    vin: WVWZZZ1JZXW000001
+                    documents:
+                      - id: sales-contract-000001
+                        name: Sales Contract
+                        type: contract
+                        source: sales-system
+                        createdAt: '2024-03-17T10:00:00Z'
+                      - id: service-mot-000001
+                        name: MOT Certificate
+                        type: inspection
+                        source: service-system
+                        createdAt: '2024-06-05T10:00:00Z'
+                    sources:
+                      sales:
+                        status: success
+                      service:
+                        status: success
+        '400':
+          description: Invalid VIN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '405':
+          description: Method not allowed
+components:
+  schemas:
+    Document:
+      type: object
+      required: [id, name, type, source, createdAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        source:
+          type: string
+          enum: [sales-system, service-system]
+        createdAt:
+          type: string
+          format: date-time
+    SourceStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [success, error]
+        error:
+          type: string
+    AggregatedDocuments:
+      type: object
+      required: [vin, documents, sources]
+      properties:
+        vin:
+          type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/Document'
+        sources:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/SourceStatus'
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
